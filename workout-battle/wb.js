@@ -31,7 +31,7 @@ function homeCard(){var n=document.getElementById("wbhome");if(!n||!uid)return;
   sb.rpc("circle_leaderboard",{cid:c.id}).then(function(x){var t='<div class="lbc"><b>'+esc(c.name)+' this week</b>';
    (x.data||[]).slice(0,3).forEach(function(p,i){t+='<div class="r"><span>'+(i+1)+'. '+esc(p.name)+'</span><b>'+p.score+'</b></div>'});
    t+='<button class="wbb alt" data-o="'+c.id+'">Full leaderboard</button></div>';hc={t:Date.now(),html:t};var m2=document.getElementById("wbhome");if(m2){m2.innerHTML=t;wire(m2)}})})}
-window.WB={home:homeCard};
+window.WB={home:homeCard,scan:function(img,known){return sb.functions.invoke("read-sheet",{body:{image:img,known:known}})}};
 var rt={end:0,iv:null,ctx:null,pill:null};
 function rsecs(){try{var v=localStorage.getItem("wb-rest");return v==null?60:parseInt(v,10)}catch(e){return 60}}
 function beep(){try{var c=rt.ctx;var o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.value=.15;o.start();o.stop(c.currentTime+.35)}catch(e){}}
@@ -48,11 +48,11 @@ function restPicker(){var box=el('<div class="rtp"><span class="small muted">Res
 window.WBT={start:startRest,picker:restPicker};
 function msg(t){var m=document.getElementById("wbm");if(m)m.textContent=t}
 function login(){
- var o=el('<div class="wbo" id="wblogin"><div class="in"><h1>Workout Battle</h1><p class="muted">Sign in with your email. We email you a link and a 6-digit code (use the code if you installed the app to your home screen).</p><input id="wbe" type="email" placeholder="you@email.com" autocomplete="email"><button class="wbb" id="wbs">Send link</button><div id="wbcw" hidden><input id="wbt" inputmode="numeric" placeholder="6-digit code"><button class="wbb" id="wbv">Sign in with code</button></div><p id="wbm" class="small muted"></p></div></div>');
+ var o=el('<div class="wbo" id="wblogin"><div class="in"><h1>Workout Battle</h1><p class="muted">Sign in once and you stay signed in on this device.</p><input id="wbe" type="email" placeholder="you@email.com" autocomplete="email"><input id="wbp" type="password" placeholder="Password (6+ characters)" autocomplete="current-password"><button class="wbb" id="wbs">Sign in</button><button class="wbb alt" id="wbc">Create account</button><p id="wbm" class="small muted"></p></div></div>');
  document.body.appendChild(o);
- $(o,"#wbs").onclick=function(){var e=$(o,"#wbe").value.trim();if(!e)return;msg("Sending...");
-  sb.auth.signInWithOtp({email:e,options:{emailRedirectTo:location.origin+"/"}}).then(function(r){if(r.error)msg(r.error.message);else{msg("Sent. Check your email.");$(o,"#wbcw").hidden=false}})};
- $(o,"#wbv").onclick=function(){sb.auth.verifyOtp({email:$(o,"#wbe").value.trim(),token:$(o,"#wbt").value.trim(),type:"email"}).then(function(r){if(r.error)msg(r.error.message)})}}
+ function cred(){return{email:$(o,"#wbe").value.trim(),password:$(o,"#wbp").value}}
+ $(o,"#wbs").onclick=function(){msg("Signing in...");sb.auth.signInWithPassword(cred()).then(function(r){if(r.error)msg(r.error.message)})};
+ $(o,"#wbc").onclick=function(){msg("Creating account...");sb.auth.signUp(cred()).then(function(r){if(r.error)msg(r.error.message);else if(!r.data.session)msg("Account created, but Supabase still requires email confirmation. Ask the app owner to turn that off.")})}}
 function start(s){if(uid)return;uid=s.user.id;var l=document.getElementById("wblogin");if(l)l.remove();done();
  var b=el('<button class="wbfab">Circles</button>');b.onclick=function(){openPanel()};document.body.appendChild(b);
  var c=null;try{c=localStorage.getItem("wbJoin");localStorage.removeItem("wbJoin")}catch(e){}
@@ -69,7 +69,7 @@ async function paint(o,cid){
  if(cur){var link=location.origin+"/?join="+cur.invite_code;
   h+='<p class="small muted">Invite link: <b>'+esc(link)+'</b></p><button class="wbb alt" id="wbcp">Copy invite link</button><h2>This week (resets Monday)</h2><p class="small muted">Score = 50 per workout (max 5) + 10 per streak week + improvement over your recent bests + small bodyweight bonus.</p>';
   lb.forEach(function(r,i){h+='<div class="wbr'+(r.user_id===uid?' me':'')+'"><b>'+(i+1)+'</b><div><div>'+esc(r.name)+' <span class="muted">Lv '+r.level+'</span></div><div class="small muted">'+r.workouts+' workouts, '+r.streak+'-wk streak, +'+r.improvement+' improvement, '+r.xp+' XP</div></div><b>'+r.score+'</b></div>'})}
- h+='<h2>New circle</h2><input id="wbcn" placeholder="Circle name"><button class="wbb" id="wbnc">Create</button><h2>Join a circle</h2><input id="wbjc" placeholder="Invite code"><button class="wbb" id="wbjn">Join</button><h2></h2><button class="wbb alt" id="wbso">Sign out</button></div>';
+ h+='<h2>New circle</h2><input id="wbcn" placeholder="Circle name"><button class="wbb" id="wbnc">Create</button><h2>Join a circle</h2><input id="wbjc" placeholder="Invite code"><button class="wbb" id="wbjn">Join</button><h2>Password</h2><input id="wbpw" type="password" placeholder="New password (6+ characters)" autocomplete="new-password"><button class="wbb" id="wbpb">Set password</button><h2></h2><button class="wbb alt" id="wbso">Sign out</button></div>';
  o.innerHTML=h;
  $(o,"#wbx").onclick=function(){o.remove()};
  $(o,"#wbsv").onclick=function(){var w=parseFloat($(o,"#wbw").value);sb.from("profiles").update({name:$(o,"#wbn").value.trim()||"Lifter",bodyweight:isFinite(w)?w:null}).eq("id",uid).then(function(r){if(r.error)alert(r.error.message);else paint(o,cid)})};
@@ -77,6 +77,7 @@ async function paint(o,cid){
  var cp=$(o,"#wbcp");if(cp)cp.onclick=function(){navigator.clipboard.writeText(location.origin+"/?join="+cur.invite_code).then(function(){cp.textContent="Copied"})};
  $(o,"#wbnc").onclick=function(){sb.rpc("create_circle",{cname:$(o,"#wbcn").value}).then(function(r){if(r.error)alert(r.error.message);else paint(o,r.data.id)})};
  $(o,"#wbjn").onclick=function(){sb.rpc("join_circle",{code:$(o,"#wbjc").value}).then(function(r){if(r.error)alert(r.error.message);else paint(o,r.data)})};
+ $(o,"#wbpb").onclick=function(){sb.auth.updateUser({password:$(o,"#wbpw").value}).then(function(r){alert(r.error?r.error.message:"Password saved.")})};
  $(o,"#wbso").onclick=function(){sb.auth.signOut().then(function(){location.reload()})}}
 if(!C.url||C.url.indexOf("PASTE")===0){document.body.appendChild(el('<div class="wbo"><div class="in"><h1>Almost there</h1><p>Open config.js and paste in your Supabase URL and key.</p></div></div>'))}
 else{sb=supabase.createClient(C.url,C.key,{auth:{persistSession:true,detectSessionInUrl:true}});

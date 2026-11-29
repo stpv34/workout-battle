@@ -303,12 +303,12 @@ var DAYS0={push:"Push",pull:"Pull",legs:"Legs"};
 var BODY_NAME={chest:"Chest",back:"Back",shoulders:"Shoulders",biceps:"Biceps",triceps:"Triceps",legs:"Legs"};
 function isBody(d){return typeof d==="string"&&d.indexOf("body:")===0}
 function bodyLabel(d){var g=d.slice(5).split(",").filter(Boolean);var a=g.indexOf("biceps")>=0&&g.indexOf("triceps")>=0;var out=[];g.forEach(function(x){if(a&&(x==="biceps"||x==="triceps")){if(out.indexOf("Arms")<0)out.push("Arms")}else out.push(BODY_NAME[x]||x)});return out.join(" + ")||"Body parts"}
-var DAYS=new Proxy(DAYS0,{get:function(t,k){return isBody(k)?bodyLabel(k):t[k]}});
+var DAYS=new Proxy(DAYS0,{get:function(t,k){return isBody(k)?bodyLabel(k):k==="scan"?"Scanned workout":t[k]}});
 var MUSCLES=[["chest","Chest"],["back","Back"],["biceps","Biceps"],["triceps","Triceps"],["shoulders","Shoulders"],["legs","Legs"]];
 var MUSCLE_NAME={};MUSCLES.forEach(function(m){MUSCLE_NAME[m[0]]=m[1]});
 var MUSCLE_DAYS={chest:["push"],triceps:["push"],shoulders:["push","pull","legs"],back:["pull"],biceps:["pull"],legs:["legs"]};
 var DAY_TONE0={push:["var(--push)","#FFFFFF"],pull:["var(--pull)","#FFFFFF"],legs:["var(--legs)","var(--on-legs)"]};
-var DAY_TONE=new Proxy(DAY_TONE0,{get:function(t,k){return isBody(k)?["#7C4DFF","#FFFFFF"]:t[k]}});
+var DAY_TONE=new Proxy(DAY_TONE0,{get:function(t,k){return isBody(k)||k==="scan"?["#7C4DFF","#FFFFFF"]:t[k]}});
 function tone(d){var t=DAY_TONE[d];return t?t[0]:"var(--muted)"}
 var UI={
   back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -356,7 +356,7 @@ function validPose(p){
 
 function exById(id){for(var i=0;i<st.exercises.length;i++)if(st.exercises[i].id===id)return st.exercises[i];return null}
 function muscleOf(e){return e.muscle||(LIBMAP[e.lib||e.id]||{}).muscle}
-function exForDay(day){if(isBody(day)){var g=day.slice(5).split(",");return st.exercises.filter(function(e){return g.indexOf(muscleOf(e))>=0})}return st.exercises.filter(function(e){return (e.days||[]).indexOf(day)>=0})}
+function exForDay(day){if(day==="scan"){var en=(st.draft&&st.draft.entries)||{};return st.exercises.filter(function(e){return en[e.id]})}if(isBody(day)){var g=day.slice(5).split(",");return st.exercises.filter(function(e){return g.indexOf(muscleOf(e))>=0})}return st.exercises.filter(function(e){return (e.days||[]).indexOf(day)>=0})}
 function lastFor(exId){
   for(var i=0;i<st.sessions.length;i++){var es=st.sessions[i].entries||[];
     for(var j=0;j<es.length;j++)if(es[j].ex===exId&&es[j].sets&&es[j].sets.length)return{date:st.sessions[i].date,sets:es[j].sets,note:es[j].note||"",unit:es[j].unit||""}}
@@ -421,6 +421,36 @@ function vHome(){
   return kids;
 }
 
+
+function norm(x){return String(x||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim()}
+function findEx(list,name){var n=norm(name);if(!n)return null;var r=null;
+  list.forEach(function(e){if(!r&&norm(e.name)===n)r=e});if(r)return r;
+  list.forEach(function(e){var m=norm(e.name);if(!r&&m&&(m.indexOf(n)>=0||n.indexOf(m)>=0))r=e});return r}
+function scanMsg(t,keep){var o=document.getElementById("scanmsg");if(!o){o=h("div",{id:"scanmsg",class:"wbrt",style:"top:70px"});document.body.appendChild(o)}
+  o.textContent=t;clearTimeout(scanMsg.t);if(!keep)scanMsg.t=setTimeout(function(){o.remove()},5000)}
+function shrink(file,cb){var img=new Image(),u=URL.createObjectURL(file);
+  img.onload=function(){var k=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement("canvas");c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);cb(c.toDataURL("image/jpeg",.85).split(",")[1])};
+  img.onerror=function(){cb(null)};img.src=u}
+function scanBtn(){var inp=h("input",{type:"file",accept:"image/*",style:"display:none",onchange:function(ev){var f=ev.target.files[0];ev.target.value="";if(f)doScan(f)}});
+  return h("span",null,inp,h("button",{class:"navbtn",style:"margin-left:8px",text:"Photo to log",onclick:function(){inp.click()}}))}
+function doScan(f){
+  if(!st.profRef||!window.WB||!WB.scan){scanMsg("Not ready yet. Try again in a moment.");return}
+  scanMsg("Reading your sheet...",true);
+  shrink(f,function(b64){if(!b64){scanMsg("Couldn't open that photo.");return}
+    WB.scan(b64,st.exercises.map(function(e){return e.name}).slice(0,80)).then(function(r){
+      if(r.error){var c=r.error.context;if(c&&c.json)c.json().then(function(b){scanMsg(b.error||"Scan failed. Try again.")}).catch(function(){scanMsg("Scan failed. Try again.")});else scanMsg("Scan failed. Try again.");return}
+      if(r.data&&r.data.error){scanMsg(r.data.error);return}
+      var o=document.getElementById("scanmsg");if(o)o.remove();applyScan(r.data&&r.data.exercises)})})}
+function applyScan(items){
+  if(!items||!items.length){scanMsg("Couldn't find any exercises in that photo. Try a clearer, well-lit picture.");return}
+  if(st.draft&&Object.keys(st.draft.entries||{}).some(function(k){return entryDone(st.draft.entries[k])})&&!window.confirm("This replaces your unfinished workout. Continue?"))return;
+  var list=cleanList(),entries={};
+  items.forEach(function(it){if(!it||!it.name)return;var ex=findEx(list,it.name);
+    if(!ex){var lib=findEx(LIB,it.name);ex=lib?{id:lib.id,name:lib.name,days:[],lib:lib.id,muscle:lib.muscle}:{id:slug(it.name)+"-"+Math.random().toString(36).slice(2,6),name:String(it.name).slice(0,60),days:[],muscle:BODY_NAME[it.muscle]?it.muscle:"back"};list.push(ex)}
+    if(ex.days.indexOf("scan")<0)ex.days.push("scan");
+    var sets=(it.sets||[]).map(function(x){return{w:x.w==null?"":String(x.w),r:x.r==null?"":String(x.r)}});
+    entries[ex.id]={sets:sets.length?sets:[{w:"",r:""}],note:""}});
+  writeExercises(list,function(){st.draft={day:"scan",date:todayStr(),entries:entries};saveDraft();go("list")})}
 function discardDraft(){if(!window.confirm("Discard this unfinished workout? Nothing will be saved."))return;st.draft=null;saveDraft();go("home")}
 function getMode(){try{return localStorage.getItem("wb-mode")||"ppl"}catch(e){return"ppl"}}
 function setMode(m){try{localStorage.setItem("wb-mode",m)}catch(e){}render()}
@@ -428,7 +458,7 @@ var bodySel=[];var BORDER=["chest","back","shoulders","biceps","triceps","legs"]
 function topNav(){var m=getMode();
   return h("div",{class:"navrow"},
     h("div",{class:"seg"},h("button",{"aria-pressed":m==="ppl"?"true":"false",text:"Push/Pull/Legs",onclick:function(){setMode("ppl")}}),h("button",{"aria-pressed":m==="body"?"true":"false",text:"Body parts",onclick:function(){setMode("body")}})),
-    h("button",{class:"navbtn",text:"Calendar",onclick:function(){st.cal=null;go("cal")}}))}
+    h("span",null,h("button",{class:"navbtn",text:"Calendar",onclick:function(){st.cal=null;go("cal")}}),scanBtn()))}
 function bodyPicker(){
   var box=h("div",null);var chips=h("div",{class:"bchips"});
   [["Chest",["chest"]],["Back",["back"]],["Shoulders",["shoulders"]],["Arms",["biceps","triceps"]],["Legs",["legs"]]].forEach(function(o){
