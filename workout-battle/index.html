@@ -144,6 +144,7 @@ textarea{width:100%;min-height:64px;border:2px solid var(--line);border-radius:1
 @media (min-width:520px){.grid{grid-template-columns:1fr 1fr 1fr}}
 .navrow{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:0 0 16px;flex-wrap:wrap}.navbtn{border:0;background:var(--surface);border-radius:12px;padding:10px 16px;font-weight:600}.bchips{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 16px}.bchip{border:2px solid var(--line);background:var(--surface);border-radius:999px;padding:12px 20px;font-size:18px;font-weight:600}.bchip[aria-pressed="true"]{background:#7C4DFF;border-color:#7C4DFF;color:#fff}.calhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:20px}.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.dow{text-align:center;font-size:13px;color:var(--muted)}.cell{border:0;background:var(--surface);border-radius:10px;min-height:52px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;justify-content:space-between}.cell.sel{outline:2px solid var(--pull)}.cell.today span{font-weight:800;text-decoration:underline}.dots{display:flex;gap:3px;height:8px}.dots i{width:8px;height:8px;border-radius:50%}.dcard{background:var(--surface);border-radius:14px;padding:12px 14px;margin-bottom:10px}.wbl{border:0;background:none;color:var(--muted);text-decoration:underline;padding:6px 0;font-size:15px}.lbc{background:var(--surface);border-radius:16px;padding:12px 14px;margin:18px 0}.lbc .r{display:flex;justify-content:space-between;padding:4px 0}
 .set .wu,.erow .wu{font-size:14px;color:var(--muted);display:flex;gap:8px;align-items:center}.set .wu{grid-column:2/-1;padding:0 4px 2px}.erow{display:grid;grid-template-columns:22px 1fr 1fr auto 40px;gap:6px;align-items:center;margin:6px 0}.erow input[type=text]{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);font-size:18px}.prlive{display:none;align-items:center;gap:10px;background:var(--surface);border-radius:12px;padding:8px 12px;margin:12px 0;font-weight:700}.prlive.show{display:flex}.trophy{display:inline-block}.trophy svg{width:40px;height:40px}.prbig{text-align:center;margin:16px 0}.prbig .trophy svg{width:96px;height:96px}.prog{margin:18px 0;background:var(--surface);border-radius:14px;padding:12px 14px}.prog summary{font-weight:700;cursor:pointer}@media (prefers-reduced-motion:no-preference){.trophy{animation:tpop .7s cubic-bezier(.2,1.6,.4,1)}.prbig .trophy{animation:tpop .8s cubic-bezier(.2,1.6,.4,1),tshine 1.4s .8s 2}@keyframes tpop{0%{transform:scale(.2) rotate(-25deg);opacity:0}60%{transform:scale(1.25) rotate(8deg);opacity:1}100%{transform:scale(1) rotate(0)}}@keyframes tshine{50%{filter:drop-shadow(0 0 14px #F2B705)}}}
+.scanmenu{display:flex;flex-direction:column;gap:6px;margin-top:8px}.scanmenu[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -431,8 +432,13 @@ function scanMsg(t,keep){var o=document.getElementById("scanmsg");if(!o){o=h("di
 function shrink(file,cb){var img=new Image(),u=URL.createObjectURL(file);
   img.onload=function(){var k=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement("canvas");c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);cb(c.toDataURL("image/jpeg",.85).split(",")[1])};
   img.onerror=function(){cb(null)};img.src=u}
-function scanBtn(){var inp=h("input",{type:"file",accept:"image/*",style:"display:none",onchange:function(ev){var f=ev.target.files[0];ev.target.value="";if(f)doScan(f)}});
-  return h("span",null,inp,h("button",{class:"navbtn",style:"margin-left:8px",text:"Photo to log",onclick:function(){inp.click()}}))}
+function scanBtn(){
+  function mk(cap){var a={type:"file",accept:"image/*",style:"display:none",onchange:function(ev){var f=ev.target.files[0];ev.target.value="";menu.hidden=true;if(f)doScan(f)}};if(cap)a.capture="environment";return h("input",a)}
+  var cam=mk(true),lib=mk(false);
+  var menu=h("div",{class:"scanmenu",hidden:true},
+    h("button",{class:"navbtn",text:"Take a photo",onclick:function(){cam.click()}}),
+    h("button",{class:"navbtn",text:"Choose from library",onclick:function(){lib.click()}}));
+  return h("span",null,cam,lib,h("button",{class:"navbtn",style:"margin-left:8px",text:"Photo to log",onclick:function(){menu.hidden=!menu.hidden}}),menu)}
 function doScan(f){
   if(!st.profRef||!window.WB||!WB.scan){scanMsg("Not ready yet. Try again in a moment.");return}
   scanMsg("Reading your sheet...",true);
